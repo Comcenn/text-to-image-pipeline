@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Flux.1-dev Image Generator</title>
+  <style>
+    body {
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      max-width: 800px;
+      margin: 2rem auto;
+      padding: 0 1rem;
+      background: #0b1020;
+      color: #f5f5f5;
+    }
+    h1 {
+      font-size: 1.6rem;
+      margin-bottom: 1rem;
+    }
+    label {
+      display: block;
+      margin-top: 0.75rem;
+      font-weight: 600;
+    }
+    input[type="text"],
+    input[type="number"],
+    textarea {
+      width: 100%;
+      padding: 0.5rem;
+      margin-top: 0.25rem;
+      border-radius: 4px;
+      border: 1px solid #444;
+      background: #111628;
+      color: #f5f5f5;
+      box-sizing: border-box;
+    }
+    textarea {
+      min-height: 80px;
+      resize: vertical;
+    }
+    button {
+      margin-top: 1rem;
+      padding: 0.6rem 1.2rem;
+      border-radius: 4px;
+      border: none;
+      background: #4f46e5;
+      color: white;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:disabled {
+      opacity: 0.6;
+      cursor: wait;
+    }
+    .row {
+      display: flex;
+      gap: 1rem;
+      margin-top: 0.75rem;
+    }
+    .row > div {
+      flex: 1;
+    }
+    #status {
+      margin-top: 1rem;
+      font-size: 0.9rem;
+      color: #a5b4fc;
+      min-height: 1.2em;
+    }
+    #error {
+      margin-top: 0.5rem;
+      font-size: 0.9rem;
+      color: #fecaca;
+      white-space: pre-wrap;
+    }
+    #result {
+      margin-top: 1.5rem;
+    }
+    #result img {
+      max-width: 100%;
+      border-radius: 8px;
+      border: 1px solid #374151;
+      display: block;
+    }
+    #meta {
+      margin-top: 0.5rem;
+      font-size: 0.85rem;
+      color: #9ca3af;
+      white-space: pre-wrap;
+    }
+  </style>
+</head>
+<body>
+  <h1>Flux.1-dev Image Generator</h1>
+
+  <form id="gen-form">
+    <label>
+      Prompt
+      <textarea id="prompt" required>a serene lantern-lit path through ancient stones</textarea>
+    </label>
+
+    <label>
+      Negative prompt (optional)
+      <textarea id="negative_prompt"></textarea>
+    </label>
+
+    <div class="row">
+      <div>
+        <label>
+          Seed (optional)
+          <input id="seed" type="number" placeholder="e.g. 42" />
+        </label>
+      </div>
+      <div>
+        <label>
+          Width
+          <input id="width" type="number" value="512" min="64" step="64" />
+        </label>
+      </div>
+      <div>
+        <label>
+          Height
+          <input id="height" type="number" value="512" min="64" step="64" />
+        </label>
+      </div>
+    </div>
+
+    <button type="submit" id="submit-btn">Generate</button>
+    <div id="status"></div>
+    <div id="error"></div>
+  </form>
+
+  <div id="result" style="display:none;">
+    <h2>Result</h2>
+    <img id="image" alt="Generated image" />
+    <div id="meta"></div>
+  </div>
+
+  <script>
+    const form = document.getElementById("gen-form");
+    const statusEl = document.getElementById("status");
+    const errorEl = document.getElementById("error");
+    const resultEl = document.getElementById("result");
+    const imageEl = document.getElementById("image");
+    const metaEl = document.getElementById("meta");
+    const submitBtn = document.getElementById("submit-btn");
+
+    const API_URL = "http://localhost:8000/generate";
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      errorEl.textContent = "";
+      statusEl.textContent = "Generating...";
+      submitBtn.disabled = true;
+      resultEl.style.display = "none";
+
+      const prompt = document.getElementById("prompt").value.trim();
+      const negative_prompt = document.getElementById("negative_prompt").value.trim();
+      const seedRaw = document.getElementById("seed").value.trim();
+      const width = parseInt(document.getElementById("width").value, 10);
+      const height = parseInt(document.getElementById("height").value, 10);
+
+      const payload = {
+        prompt,
+        negative_prompt,
+        seed: seedRaw === "" ? null : Number(seedRaw),
+        width,
+        height
+      };
+
+      try {
+        const res = await fetch(API_URL, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify(payload)
+        });
+
+        if (!res.ok) {
+          const text = await res.text();
+          throw new Error(`HTTP ${res.status}: ${text}`);
+        }
+
+        const data = await res.json();
+
+        // image_path is a filesystem path from the API; we assume the API serves static files
+        // If you're not serving static files, adjust this to your setup.
+        const imagePath = data.image_path;
+
+        // If your FastAPI app is later configured to serve /static from OUTPUT_DIR,
+        // you might need to map filesystem path -> URL here.
+        imageEl.src = imagePath;
+        imageEl.alt = payload.prompt;
+
+        metaEl.textContent = JSON.stringify(data.metadata, null, 2);
+
+        resultEl.style.display = "block";
+        statusEl.textContent = "Done.";
+      } catch (err) {
+        console.error(err);
+        errorEl.textContent = String(err);
+        statusEl.textContent = "Error.";
+      } finally {
+        submitBtn.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>
